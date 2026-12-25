@@ -47,6 +47,19 @@ function loadBuilders() {
 const { buildMesh, buildBlueOrangeStudies } = loadBuilders();
 const region = (o) => ({ color: '#7398d1', x: 0.5, y: 0.5, rx: 0.4, ry: 0.4, ...o });
 const sha = (v) => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const svgIds = (s) => new Set([...s.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+const svgRefs = (s) => new Set([...s.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]));
+// Inlining two outputs in one HTML page must not cross-wire gradients,
+// mirroring test_different_outputs_do_not_share_referenced_ids in the Python suite.
+const assertNoCrossWire = (outs) => {
+  for (const a of outs) {
+    for (const ref of svgRefs(a)) assert.ok(svgIds(a).has(ref), `unresolved ref ${ref}`);
+    for (const b of outs) {
+      if (a === b) continue;
+      for (const ref of svgRefs(a)) assert.ok(!svgIds(b).has(ref), `shared id ${ref}`);
+    }
+  }
+};
 const snapshot = (nodes) => nodes.map(({ appendChild, resize, remove, children, ...rest }) => ({ ...rest, children: children.map((c) => c.id) }));
 
 test('buildMesh creates one group, mask and fill per region', () => {
@@ -125,6 +138,27 @@ test('palette SVG and CSS output uses rounded numbers', () => {
     for (const [w, h] of [[1920, 1080], [1080, 1080], [1080, 1920], [777, 555]]) out.push(studies.layoutSVG(studies.layoutSpec(w, h, key)));
     for (const s of out) assert.doesNotMatch(s, /\d\.\d{4,}/);
   }
+});
+
+test('inlined palette studies do not share referenced ids', () => {
+  const outs = [];
+  for (const key of Object.keys(studies.palettes)) outs.push(studies.paletteSVG(key), studies.paletteSVG(key, 1080, 1080));
+  assertNoCrossWire(outs);
+  assert.equal(studies.paletteSVG('mono'), studies.paletteSVG('mono'), 'same inputs stay deterministic');
+});
+
+test('inlined layout studies do not share referenced ids', () => {
+  const outs = [];
+  for (const key of Object.keys(studies.palettes)) {
+    for (const [w, h] of [[1080, 1080], [1920, 1080]]) outs.push(studies.layoutSVG(studies.layoutSpec(w, h, key)));
+  }
+  // The guide's color inputs edit a spec in place: same geometry, new colors.
+  const edited = studies.layoutSpec(1080, 1080, 'mono');
+  edited.regions.forEach((r) => { r.color = '#123456'; });
+  outs.push(studies.layoutSVG(edited));
+  assertNoCrossWire(outs);
+  const spec = studies.layoutSpec(1080, 1080, 'contrast');
+  assert.equal(studies.layoutSVG(spec), studies.layoutSVG(spec), 'same inputs stay deterministic');
 });
 
 test('committed palette SVGs match paletteSVG output', () => {
