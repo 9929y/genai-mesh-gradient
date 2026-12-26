@@ -35,19 +35,21 @@ class RenderSvgTest(unittest.TestCase):
     def test_output_is_deterministic(self):
         self.assertEqual(render_svg('pigment', seed=5), render_svg('pigment', seed=5))
 
-    def test_different_outputs_do_not_share_referenced_ids(self):
-        # Inlining two outputs in one HTML page must not cross-wire gradients.
+    def test_different_outputs_do_not_share_ids(self):
+        # Inlining two outputs in one HTML page must not cross-wire gradients
+        # or produce duplicate DOM ids for layers like base/mass-0/texture.
         a = render_svg('atmospheric', seed=1)
         for other in (render_svg('atmospheric', seed=2),
                       render_svg('atmospheric', seed=1, palette=('#ffffff', '#000000')),
                       render_svg('pigment', seed=1)):
             self.assertFalse(refs(a) & ids(other))
+            self.assertFalse(ids(a) & ids(other), ids(a) & ids(other))
 
     def test_shape_layer_names_stay_readable(self):
         svg = render_svg('atmospheric')
         for name in ('base', 'color-masses', 'mass-0', 'texture'):
-            self.assertIn(f' id="{name}"', svg)
-        self.assertIn(' id="petal-0"', render_svg('petal'))
+            self.assertTrue(any(i.endswith(name) for i in ids(svg)), name)
+        self.assertTrue(any(i.endswith('petal-0') for i in ids(render_svg('petal'))))
 
     def test_invalid_input_is_rejected(self):
         for kwargs in ({'effect': 'nope'}, {'width': 8}, {'height': 20000}, {'width': 100.5},

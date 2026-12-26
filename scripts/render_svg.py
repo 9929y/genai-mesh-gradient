@@ -23,9 +23,10 @@ def render_svg(effect='atmospheric', width=1200, height=800, seed=17,
         raise ValueError('Supply 2..12 #RRGGBB colors')
     if not math.isfinite(texture) or not 0 <= texture <= .2:
         raise ValueError('Texture must be between 0 and .2')
-    # Prefix every id that url(#...) or aria refer to, so two different outputs
-    # inlined in one HTML page cannot resolve each other's gradients or filters.
-    # Same inputs give the same prefix, keeping the output deterministic.
+    # Prefix every id, including layer ids, so two different outputs inlined
+    # in one HTML page cannot resolve each other's gradients or filters and
+    # never share duplicate DOM ids. Same inputs give the same prefix, keeping
+    # the output deterministic.
     key = repr((effect, width, height, seed, tuple(palette), transparent, texture))
     p = 'mg' + hashlib.sha1(key.encode()).hexdigest()[:8] + '-'
     rng = random.Random(seed)
@@ -56,10 +57,10 @@ def render_svg(effect='atmospheric', width=1200, height=800, seed=17,
                     f'{-spread:.3f} {-length:.3f} 0 {-length:.3f} '
                     f'C {spread*1.35:.3f} {-length*.83:.3f} '
                     f'{spread:.3f} {-length*.12:.3f} 0 0 Z')
-            shapes.append(f'<path id="petal-{i}" d="{path}" fill="url(#{gid})" '
+            shapes.append(f'<path id="{p}petal-{i}" d="{path}" fill="url(#{gid})" '
                           f'transform="translate({cx:.3f} {cy:.3f}) rotate({angle:.3f})"/>')
         else:
-            shapes.append(f'<ellipse id="mass-{i}" cx="{cx:.3f}" cy="{cy:.3f}" '
+            shapes.append(f'<ellipse id="{p}mass-{i}" cx="{cx:.3f}" cy="{cy:.3f}" '
                           f'rx="{rx:.3f}" ry="{ry:.3f}" fill="url(#{gid})" '
                           f'transform="rotate({angle:.3f} {cx:.3f} {cy:.3f})"/>')
     if effect == 'pigment':
@@ -74,14 +75,14 @@ def render_svg(effect='atmospheric', width=1200, height=800, seed=17,
                     f'baseFrequency=".75" numOctaves="2" seed="{seed % 10000}" result="noise"/>'
                     f'<feColorMatrix in="noise" type="saturate" values="0"/>'
                     f'<feComposite in2="SourceGraphic" operator="in"/></filter>')
-    bg = '' if transparent else f'<rect id="base" width="100%" height="100%" fill="{palette[0]}"/>'
+    bg = '' if transparent else f'<rect id="{p}base" width="100%" height="100%" fill="{palette[0]}"/>'
     attr = f' filter="url(#{p}bleed)"' if effect == 'pigment' else ''
-    masses = f'<g id="color-masses"{attr}>' + ''.join(shapes) + '</g>'
+    masses = f'<g id="{p}color-masses"{attr}>' + ''.join(shapes) + '</g>'
     # Grain is clipped to artwork alpha. Transparent corners do not get a gray sheet.
     if texture:
         alpha_shapes = re.sub(r' id="[^"]+"', '', bg + masses)
         defs.append(f'<mask id="{p}art-alpha" mask-type="alpha">' + alpha_shapes + '</mask>')
-    grain = (f'<g mask="url(#{p}art-alpha)"><rect id="texture" width="100%" height="100%" '
+    grain = (f'<g mask="url(#{p}art-alpha)"><rect id="{p}texture" width="100%" height="100%" '
              f'fill="white" opacity="{texture}" filter="url(#{p}grain)"/></g>') if texture else ''
     title = html.escape(f'{effect} — original procedural study, seed {seed}')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
