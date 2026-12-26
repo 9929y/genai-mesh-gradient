@@ -49,6 +49,14 @@ class RenderSvgTest(unittest.TestCase):
             self.assertIn(f' id="{name}"', svg)
         self.assertIn(' id="petal-0"', render_svg('petal'))
 
+    def test_twelve_color_palette_uses_every_foreground_color(self):
+        palette = tuple(f'#{i:06x}' for i in range(12))
+        for effect in EFFECTS:
+            with self.subTest(effect=effect):
+                svg = render_svg(effect, palette=palette, texture=0)
+                stops = xml.dom.minidom.parseString(svg).getElementsByTagName('stop')
+                self.assertEqual({s.getAttribute('stop-color') for s in stops}, set(palette[1:]))
+
     def test_invalid_input_is_rejected(self):
         for kwargs in ({'effect': 'nope'}, {'width': 8}, {'height': 20000}, {'width': 100.5},
                        {'palette': ('#fff',)}, {'palette': ('#ffffff', 'red')},

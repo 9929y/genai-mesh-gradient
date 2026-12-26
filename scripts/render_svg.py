@@ -31,7 +31,7 @@ def render_svg(effect='atmospheric', width=1200, height=800, seed=17,
     rng = random.Random(seed)
     defs = []
     shapes = []
-    count = 9 if effect != 'petal' else 8
+    count = max(9 if effect != 'petal' else 8, len(palette) - 1)
     d = min(width, height)
     for i in range(count):
         color = palette[1 + i % (len(palette)-1)]
