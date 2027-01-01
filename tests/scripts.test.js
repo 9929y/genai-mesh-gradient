@@ -99,11 +99,36 @@ test('buildBlueOrangeStudies emits well-formed, scaled vector paths', () => {
   }
 });
 
+test('Heightmap counts filled regions across holes and separate islands', () => {
+  function checkLayers(heightmap, cases) {
+    const { figma, nodes } = mockFigma();
+    const out = buildBlueOrangeStudies(figma, { x: 0, y: 0, keys: ['heightmap'], heightmap });
+    const layers = nodes.filter((n) => n.type === 'VECTOR');
+    for (const [level, loops, regions] of cases) {
+      const layer = layers[level - 1];
+      const [path] = layer.vectorPaths;
+      assert.equal(path.windingRule, 'EVENODD');
+      assert.equal(path.data.match(/M /g).length, loops);
+      assert.equal(out.boards[0].contourTopology[level - 1].regions, regions);
+      assert.equal(layer.name, `Height ${String(level).padStart(2, '0')} / ${regions} region(s)`);
+    }
+  }
+
+  checkLayers({}, [
+    [10, 4, 1], // one region with three holes
+    [1, 2, 1],  // one region with one hole
+    [21, 2, 2], // two separate regions
+  ]);
+  checkLayers({ detail: 2, warp: 1.5 }, [
+    [16, 5, 3], // two outer regions, two holes and an island inside one hole
+  ]);
+});
+
 test('Figma builder output is unchanged for the reference studies', () => {
   // If you change the builders on purpose, print sha(snapshot(nodes)) and update these.
   const { figma, nodes } = mockFigma();
   buildBlueOrangeStudies(figma, { x: 0, y: 0 });
-  assert.equal(sha(snapshot(nodes)), 'ebc9e4bc5269cfa0b57512a746e8646322667b9a22a586bbe8d48100bdbcc42a');
+  assert.equal(sha(snapshot(nodes)), '59fdebdd75663d1d597c37006c0ed82c8dc3468f6e0fa968f934559aa104c01b');
 });
 
 test('unknown palette keys fail with a clear message', () => {

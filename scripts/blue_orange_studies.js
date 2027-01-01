@@ -60,6 +60,31 @@ function buildBlueOrangeStudies(figma, options) {
 
   function mix(a,b,t){const A=rgb(a),B=rgb(b);return '#'+['r','g','b'].map(k=>Math.round((A[k]+(B[k]-A[k])*t)*255).toString(16).padStart(2,'0')).join('');}
   function ramp(t){const stops=[P.navy,P.cobalt,P.blue,P.ice,P.cream,P.peach,P.orange];const k=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(k));return mix(stops[i],stops[i+1],k-i);}
+  function countFilledRegions(loops) {
+    function contains(loop, [x, y]) {
+      let inside = false;
+      for (let i = 0; i < loop.length; i++) {
+        const [ax, ay] = loop[i], [bx, by] = loop[(i + 1) % loop.length];
+        // Use a half-open interval so a crossing at a vertex counts once.
+        if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    // Retained contours do not cross, so one vertex determines nesting.
+    // Even depths start filled regions, including islands inside holes.
+    let regions = 0;
+    for (const loop of loops) {
+      let depth = 0;
+      for (const other of loops) {
+        if (other !== loop && contains(other, loop[0])) depth++;
+      }
+      if (depth % 2 === 0) regions++;
+    }
+    return regions;
+  }
   // Sample a warped multi-hill scalar field; marching squares preserves splits,
   // islands and saddles. These contours are not scaled copies of a single path.
   function heightContours(){
@@ -85,15 +110,15 @@ function buildBlueOrangeStudies(figma, options) {
       const seen=new Set(),loops=[];
       for(const start of adj.keys()){if(seen.has(start))continue;let cur=start,prev=null,loop=[];for(let safe=0;safe<20000;safe++){if(seen.has(cur))break;seen.add(cur);loop.push(pts.get(cur));const ns=adj.get(cur);const next=ns.find(k=>k!==prev);prev=cur;cur=next;if(cur===start||!cur)break;}if(cur===start&&loop.length>=12)loops.push(loop);}
       const pathData=loops.map(ps=>{const p=ps.filter((_,i)=>i%2===0);if(p.length<4)return '';let d=`M ${p[0][0]} ${p[0][1]}`;for(let k=0;k<p.length;k++){const a=p[(k+p.length-1)%p.length],b=p[k],c=p[(k+1)%p.length],e=p[(k+2)%p.length];d+=` C ${b[0]+(c[0]-a[0])/6} ${b[1]+(c[1]-a[1])/6} ${c[0]-(e[0]-b[0])/6} ${c[1]-(e[1]-b[1])/6} ${c[0]} ${c[1]}`;}return d+' Z';}).join(' ');
-      if(pathData)result.push({t,data:pathData,loopCount:loops.length});
+      if(pathData)result.push({t,data:pathData,regionCount:countFilledRegions(loops)});
     }
     return result;
   }
   if(keys.includes('heightmap')){
     const heightmap=board('heightmap','Crosscurrents / peaks and saddles',4,solid(P.navy));
     const contours=heightContours();
-    for(let i=0;i<contours.length;i++){const c=contours[i],v=path(heightmap,`Height ${String(i+1).padStart(2,'0')} / ${c.loopCount} region(s)`,c.data,ramp(c.t),0,H.blurMin+(H.blurMax-H.blurMin)*(1-c.t),1);v.vectorPaths=[{windingRule:'EVENODD',data:v.vectorPaths[0].data}];}
-    boards[boards.length-1].contourTopology=contours.map(c=>({height:c.t,regions:c.loopCount}));
+    for(let i=0;i<contours.length;i++){const c=contours[i],v=path(heightmap,`Height ${String(i+1).padStart(2,'0')} / ${c.regionCount} region(s)`,c.data,ramp(c.t),0,H.blurMin+(H.blurMax-H.blurMin)*(1-c.t),1);v.vectorPaths=[{windingRule:'EVENODD',data:v.vectorPaths[0].data}];}
+    boards[boards.length-1].contourTopology=contours.map(c=>({height:c.t,regions:c.regionCount}));
   }
 
   if(keys.includes('multipoint')){
