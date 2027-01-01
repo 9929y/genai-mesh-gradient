@@ -72,8 +72,9 @@ return buildBlueOrangeStudies(figma, {
 (both 0–2). `levels` is an integer from 12–80. `blurMin/blurMax` are reference
 pixel radii at a 1024 short side (0–200, max >= min). Counts alone do not add
 structural complexity: first adjust the field, then levels and fusion.
-The result returns `contourTopology` with the closed-region count per height.
-Region counts cover the padded field; some regions can be outside the crop.
+`contourTopology[].regions` and the layer names count filled regions at each
+height across the padded field, before smoothing, blur or cropping. The even-odd
+fill rule excludes holes and counts islands inside them as separate regions.
 These controls rebuild a study; they are not a two-way live editing UI.
 
 The current 100/150/200 comparison changes all five blur radii on temporary
